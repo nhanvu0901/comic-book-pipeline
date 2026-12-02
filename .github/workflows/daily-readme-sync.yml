@@ -1,0 +1,64 @@
+name: Daily README Sync
+
+on:
+  schedule:
+    # 09:00 America/Halifax (AST, UTC-4) / 10:00 ADT (UTC-3)
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-readme-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update README sync timestamp
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          today = subprocess.check_output(
+              ["date", "+%F"],
+              env={**os.environ, "TZ": "America/Halifax"},
+              text=True,
+          ).strip()
+
+          readme = Path("README.md")
+          text = readme.read_text(encoding="utf-8")
+          marker = f"<!-- last sync: {today} -->"
+
+          if re.search(r"<!-- last sync: \d{4}-\d{2}-\d{2} -->", text):
+              updated = re.sub(r"<!-- last sync: \d{4}-\d{2}-\d{2} -->", marker, text, count=1)
+          else:
+              sep = "\n\n" if text and not text.endswith("\n\n") else ""
+              updated = text.rstrip("\n") + sep + marker + "\n"
+
+          readme.write_text(updated, encoding="utf-8")
+          print(f"README sync marker set to: {marker}")
+          PY
+
+      - name: Commit and push if changed
+        run: |
+          if git diff --quiet README.md; then
+            echo "README.md is already up to date for today."
+            exit 0
+          fi
+          git config user.name "Vu Trong Nhan"
+          git config user.email "neopet20001@gmail.com"
+          git add README.md
+          git commit -m "docs: update README sync timestamp [skip ci]"
+          git pull --rebase origin main
+          git push origin main
