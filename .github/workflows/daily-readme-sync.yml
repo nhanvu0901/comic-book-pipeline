@@ -2,8 +2,10 @@ name: Daily README Sync
 
 on:
   schedule:
-    # 09:00 America/Halifax (AST, UTC-4) / 10:00 ADT (UTC-3)
-    - cron: '0 13 * * *'
+    # Primary: 05:17 UTC (01:17 AM AST / 02:17 AM ADT in America/Halifax) — off-peak minute with ~18h buffer before UTC midnight
+    - cron: '17 5 * * *'
+    # Backup: 15:43 UTC (11:43 AM AST / 12:43 PM ADT) — skipped automatically if already synced today
+    - cron: '43 15 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,6 +18,8 @@ concurrency:
 jobs:
   sync-readme:
     runs-on: ubuntu-latest
+    env:
+      TZ: America/Halifax
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,16 +29,11 @@ jobs:
       - name: Update README sync timestamp
         run: |
           python3 - <<'PY'
-          import os
           import re
           import subprocess
           from pathlib import Path
 
-          today = subprocess.check_output(
-              ["date", "+%F"],
-              env={**os.environ, "TZ": "America/Halifax"},
-              text=True,
-          ).strip()
+          today = subprocess.check_output(["date", "+%F"], text=True).strip()
 
           readme = Path("README.md")
           text = readme.read_text(encoding="utf-8")
